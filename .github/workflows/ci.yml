@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator python3-pip
+          pip install --break-system-packages ruff
+      - name: Verilator lint (-Wall)
+        run: make lint
+      - name: Python lint
+        run: ruff check tools && ruff format --check tools
+
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        branch_predictor: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog gcc-riscv64-unknown-elf python3-pytest
+      - name: Directed, C and random co-simulation tests
+        run: make test BP=${{ matrix.branch_predictor }}
+      - name: Longer random run
+        run: python3 tools/run_tests.py --bp ${{ matrix.branch_predictor }} --random 1000 --seed 1000 --length 1500
+
+  synth:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install yosys
+        run: sudo apt-get update && sudo apt-get install -y yosys
+      - name: Synthesize for Xilinx 7-series
+        run: make synth BP=1
